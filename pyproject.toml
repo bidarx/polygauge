@@ -1,10 +1,10 @@
-[build-system]
+﻿[build-system]
 requires = ["setuptools>=61.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "polygauge"
-version = "0.2.0"
+version = "0.2.1"
 description = "Zero-dependency 3D asset inspector and game-ready budget auditor (.glb, .gltf, .obj) with presets, HTML reports, and optional GUI."
 readme = "README.md"
 license = {text = "MIT"}

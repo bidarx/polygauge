@@ -1,4 +1,11 @@
-# Changelog
+﻿# Changelog
+
+## [0.2.1] - 2026-12-16
+### Fixed
+- Fixed infinite loop DoS in JPEG SOF parser when seg_len < 2.
+- Blocked directory path traversal in external .gltf image URIs.
+- Added bounds checking for truncated GLB chunks and converted .obj parsing to O(1)-memory streaming.
+- Configured uff, mypy --strict, and optional [dev] dependencies (zero runtime dependencies preserved).
 
 ## [0.2.0] - 2026-12-14
 ### Added
