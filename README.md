@@ -33,6 +33,10 @@ polygauge ./assets --preset web --format html -o asset-report.html
 polygauge --gui
 ```
 
+## Interpreting asset budgets
+
+Treat preset thresholds as per-asset screening guidelines, not guaranteed frame-rate targets. Scene performance also depends on instance counts, materials, draw calls, lighting, and the target device. Export Blender assets as glTF or GLB for inspection, then profile the assembled scene in your game engine before shipping.
+
 ## Known Limitations
 - Does not decode Draco-compressed mesh buffers (`KHR_draco_mesh_compression`) or KTX2/Basis textures (uncompressed PNG/JPEG headers and standard glTF 2.0 accessors are supported natively).
 - `.fbx` and `.blend` binary formats are out of scope to keep `polygauge` zero-dependency.
