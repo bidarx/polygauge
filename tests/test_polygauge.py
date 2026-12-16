@@ -115,6 +115,36 @@ class TestPolyGauge(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("Missing UV coordinates", buf.getvalue())
 
+    def test_security_jpeg_zero_len_dos_truncated_glb_and_gltf_path_traversal(self) -> None:
+        # 1. Malformed JPEG with seg_len=0 must terminate immediately (no infinite loop!)
+        malformed_jpg = b"\xff\xd8\xff\xe0\x00\x00\x00\x00"
+        self.assertEqual(parse_image_dimensions(malformed_jpg), (None, None))
+
+        # 2. Truncated GLB chunk must raise ValueError cleanly
+        bad_glb = self.root / "trunc.glb"
+        bad_glb.write_bytes(struct.pack("<4sIIII", b"glTF", 2, 1000, 500, 0x4E4F534A) + b"{}")
+        with self.assertRaises(ValueError):
+            inspect_asset(bad_glb)
+
+        # 3. glTF external image URI attempting directory traversal must be ignored
+        sub = self.root / "assets"
+        sub.mkdir()
+        outside_png = self.root / "secret.png"
+        outside_png.write_bytes(make_png_header(512, 512))
+        gltf_file = sub / "model.gltf"
+        gltf_file.write_text(
+            json.dumps(
+                {
+                    "asset": {"version": "2.0"},
+                    "images": [{"name": "escape", "uri": "../secret.png"}],
+                }
+            ),
+            encoding="utf-8",
+        )
+        m = inspect_asset(gltf_file)
+        self.assertEqual(m.textures[0].width, None)
+        self.assertEqual(m.max_texture_dim, 0)
+
 
 if __name__ == "__main__":
     unittest.main()

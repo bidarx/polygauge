@@ -98,6 +98,8 @@ def parse_image_dimensions(data: bytes) -> tuple[int | None, int | None]:
             if idx + 2 > n:
                 break
             seg_len = struct.unpack(">H", data[idx : idx + 2])[0]
+            if seg_len < 2:
+                break
             if marker in (0xC0, 0xC1, 0xC2, 0xC3) and idx + 7 <= n:
                 h, w = struct.unpack(">HH", data[idx + 3 : idx + 7])
                 return w, h
@@ -206,9 +208,10 @@ def inspect_gltf_json(gltf: dict[str, Any], path: Path, bin_chunk: bytes | None 
                     img_bytes = base64.b64decode(uri.split(";base64,", 1)[1])
                 except ValueError:
                     img_bytes = None
-            else:
-                ext_path = path.parent / uri
-                if ext_path.is_file():
+            elif "://" not in uri:
+                base_dir = path.parent.resolve()
+                ext_path = (base_dir / uri).resolve()
+                if ext_path.is_relative_to(base_dir) and ext_path.is_file():
                     try:
                         img_bytes = ext_path.read_bytes()
                     except OSError:
@@ -238,6 +241,8 @@ def inspect_glb(path: Path) -> AssetMetrics:
     while offset + 8 <= len(data):
         chunk_len, chunk_type = struct.unpack_from("<II", data, offset)
         offset += 8
+        if offset + chunk_len > len(data):
+            raise ValueError(f"Truncated GLB chunk in {path} (declared {chunk_len} bytes)")
         chunk_data = data[offset : offset + chunk_len]
         offset += chunk_len
         if chunk_type == 0x4E4F534A:  # JSON
@@ -270,32 +275,33 @@ def inspect_obj(path: Path) -> AssetMetrics:
     vt_count = 0
     vn_count = 0
 
-    for raw in path.read_text(encoding="utf-8", errors="replace").splitlines():
-        line = raw.strip()
-        if not line or line.startswith("#"):
-            continue
-        parts = line.split()
-        tag = parts[0]
-        if tag == "v" and len(parts) >= 4:
-            metrics.vertices += 1
-            try:
-                coords = [float(parts[1]), float(parts[2]), float(parts[3])]
-                metrics.bounds_min, metrics.bounds_max = _merge_bounds(
-                    metrics.bounds_min, metrics.bounds_max, coords, coords
-                )
-            except ValueError:
-                pass
-        elif tag == "vt":
-            vt_count += 1
-        elif tag == "vn":
-            vn_count += 1
-        elif tag == "f" and len(parts) >= 4:
-            # Fan triangulation for quads/n-gons
-            metrics.triangles += len(parts) - 3
-        elif tag in ("o", "g") and len(parts) >= 2:
-            objects.add(parts[1])
-        elif tag == "usemtl" and len(parts) >= 2:
-            materials.add(parts[1])
+    with path.open("r", encoding="utf-8", errors="replace") as handle:
+        for raw in handle:
+            line = raw.strip()
+            if not line or line.startswith("#"):
+                continue
+            parts = line.split()
+            tag = parts[0]
+            if tag == "v" and len(parts) >= 4:
+                metrics.vertices += 1
+                try:
+                    coords = [float(parts[1]), float(parts[2]), float(parts[3])]
+                    metrics.bounds_min, metrics.bounds_max = _merge_bounds(
+                        metrics.bounds_min, metrics.bounds_max, coords, coords
+                    )
+                except ValueError:
+                    pass
+            elif tag == "vt":
+                vt_count += 1
+            elif tag == "vn":
+                vn_count += 1
+            elif tag == "f" and len(parts) >= 4:
+                # Fan triangulation for quads/n-gons
+                metrics.triangles += len(parts) - 3
+            elif tag in ("o", "g") and len(parts) >= 2:
+                objects.add(parts[1])
+            elif tag == "usemtl" and len(parts) >= 2:
+                materials.add(parts[1])
 
     metrics.meshes = max(1, len(objects)) if metrics.vertices > 0 else 0
     metrics.primitives = metrics.meshes
